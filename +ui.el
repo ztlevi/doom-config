@@ -81,6 +81,15 @@ This will break if run in terminal mode, so use conditional to only run for GUI.
         )))
   (add-hook 'window-configuration-change-hook #'my-change-window-divider))
 
+;; Terminal emoji width fix. On a tty Emacs composes BASE + U+FE0F (VS16) into a
+;; 1-column glyph but still sends VS16, and the terminal (Ghostty) honors it and
+;; draws a 2-column emoji (e.g. ⚠️), so the line desyncs and redisplay duplicates
+;; it. Don't compose VS16: Emacs then renders it via `glyphless-char-display'
+;; (thin-space = a 1-column space on a tty) and never sends it, so Emacs and the
+;; terminal both see "⚠ " = 2 columns.
+(unless (display-graphic-p)
+  (set-char-table-range composition-function-table #xFE0F nil))
+
 (after! doom-modeline
   (setq doom-modeline-buffer-file-name-style 'truncate-with-project
         doom-modeline-major-mode-icon t
