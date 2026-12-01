@@ -268,32 +268,51 @@ the project-relative path."
 
 ;;;###autoload
 (defun +ai/start-claude-bg-session (&optional plan)
-  "Pop up a buffer to edit an input, then run `claude --bg \"<input>\"'.
-With prefix argument PLAN, start claude in plan mode
-\(`--permission-mode plan').
-The command runs in an interactive terminal buffer, so prompts it raises
-before backgrounding itself (folder trust, permissions, login, ...) can be
-answered on the spot, including with arrow keys.
+  "Pop up a buffer to edit an input, then start claude on it in the background.
+Claude runs as a detached herdr-core terminal (`hc run --bg'), not as a
+`claude --bg' job.  The herdr-app Agents panel lists it; opening it there, or
+stepping to it with Cmd-] / Cmd-[, attaches it to a tab of that machine's
+\"Agents\" space.  When Emacs runs on a remote host (or in a TRAMP buffer),
+the terminal is started on that host's core, so it lands in that host's space.
+With prefix argument PLAN, start claude in plan mode (`--permission-mode plan').
 Confirm with \\[read-string-from-buffer-edit-done] (C-c C-c), abort with C-c C-k."
   (interactive "P")
   (let ((input (read-string-from-buffer
                 (if plan "Claude prompt (Plan Mode)" "Claude prompt") "")))
     (unless (string-empty-p (string-trim input))
-      (let ((buffer (+my/run-command-in-term
-                     "claude-bg"
-                     (concat "claude --bg"
-                             (if plan " --permission-mode plan" "")
-                             " " (shell-quote-argument input))
-                     (or (vc-git-root default-directory) default-directory))))
-        (pop-to-buffer buffer)
-        (when (bound-and-true-p evil-local-mode)
-          ;; The terminal has not rendered yet, so `ghostel--cursor-pos' is
-          ;; nil and `evil-ghostel--insert-state-entry' would signal
-          ;; (wrong-type-argument number-or-marker-p nil).  There is no
-          ;; shell prompt to sync point with, so skip that hook.
-          (with-current-buffer buffer
-            (let ((evil-insert-state-entry-hook nil))
-              (evil-insert-state))))))))
+      (let* ((dir (or (vc-git-root default-directory) default-directory))
+             (title (truncate-string-to-width
+                     (car (split-string (string-trim input) "\n")) 60 nil nil "…"))
+             (hc (or (executable-find "hc" (file-remote-p default-directory)) "hc"))
+             ;; A login+interactive shell gives claude the normal environment;
+             ;; `exec' ends the terminal when claude exits.
+             (args (append
+                    (list "run" "--bg" "--json" "--keep" "--no-parent"
+                          "--label" "acario.agent=claude"
+                          "--label" (concat "acario.title=" title)
+                          "--cwd" (file-local-name (expand-file-name dir))
+                          "--" "sh" "-c"
+                          "exec \"${SHELL:-/bin/zsh}\" -lic 'exec claude \"$@\"' claude \"$@\""
+                          "sh")
+                    (when plan (list "--permission-mode" "plan"))
+                    (list input)))
+             (errfile (make-temp-file "claude-bg-err")))
+        (unwind-protect
+            (with-temp-buffer
+              (let ((default-directory dir))
+                (if (zerop (apply #'process-file hc nil (list t errfile) nil args))
+                    (message "Claude started (%s): open it from the Agents panel"
+                             (or (ignore-errors
+                                   (alist-get 'address
+                                              (json-parse-string
+                                               (buffer-string) :object-type 'alist)))
+                                 "?"))
+                  (user-error "hc run failed: %s"
+                              (string-trim
+                               (with-temp-buffer
+                                 (insert-file-contents errfile)
+                                 (buffer-string)))))))
+          (delete-file errfile))))))
 
 ;;;###autoload
 (defun +java/copy-java-class-path ()
