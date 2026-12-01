@@ -26,6 +26,17 @@
   ;; OVERRIDE
   (advice-add #'git-link--select-remote :override #'git-link--read-remote))
 
+;; git's credential-cache helper leaves `git credential-cache--daemon' running
+;; in the background (holding the process pipes open), so Emacs asks "Active
+;; processes exist; kill them and exit anyway?" on quit. Don't query for git
+;; processes. `confirm-kill-emacs' does not cover this prompt.
+(defadvice! +git-no-query-on-exit-a (&rest _)
+  :before #'save-buffers-kill-emacs
+  (dolist (proc (process-list))
+    (when (and (process-live-p proc)
+               (string= "git" (file-name-nondirectory
+                               (or (car-safe (process-command proc)) ""))))
+      (set-process-query-on-exit-flag proc nil))))
 
 (after! magit
   (setq magit-save-repository-buffers nil
