@@ -284,15 +284,17 @@ Confirm with \\[read-string-from-buffer-edit-done] (C-c C-c), abort with C-c C-k
              (title (truncate-string-to-width
                      (car (split-string (string-trim input) "\n")) 60 nil nil "…"))
              (hc (or (executable-find "hc" (file-remote-p default-directory)) "hc"))
-             ;; A login+interactive shell gives claude the normal environment;
-             ;; `exec' ends the terminal when claude exits.
+             ;; A login+interactive shell gives claude the normal environment.
+             ;; When claude exits the terminal stays and becomes that shell, so its
+             ;; tab does not close; the label is flipped to `ended' so the herdr
+             ;; Agents panel stops listing the terminal as a Claude agent.
              (args (append
                     (list "run" "--bg" "--json" "--keep" "--no-parent"
                           "--label" "acario.agent=claude"
                           "--label" (concat "acario.title=" title)
                           "--cwd" (file-local-name (expand-file-name dir))
                           "--" "sh" "-c"
-                          "exec \"${SHELL:-/bin/zsh}\" -lic 'exec claude \"$@\"' claude \"$@\""
+                          "exec \"${SHELL:-/bin/zsh}\" -lic 'claude \"$@\"; hc label \"$HC_TERMINAL_ID\" acario.agent=ended >/dev/null 2>&1; exec \"${SHELL:-/bin/zsh}\" -li' claude \"$@\""
                           "sh")
                     (when plan (list "--permission-mode" "plan"))
                     (list input)))
