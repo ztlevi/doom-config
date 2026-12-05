@@ -317,6 +317,48 @@ Confirm with \\[read-string-from-buffer-edit-done] (C-c C-c), abort with C-c C-k
           (delete-file errfile))))))
 
 ;;;###autoload
+(defun +ai/start-pi-bg-session ()
+  "Pop up a buffer to edit an input, then start a pi session on it in the background.
+Like `+ai/start-claude-bg-session', but runs `pi' with the input as its first
+message in a detached herdr-core terminal (`hc run --bg'), in the project root.
+When Emacs runs on a remote host (or in a TRAMP buffer), the terminal is started
+on that host's core.  Attach with `hc'.
+Confirm with \\[read-string-from-buffer-edit-done] (C-c C-c), abort with C-c C-k."
+  (interactive)
+  (let ((input (read-string-from-buffer "Pi prompt" "")))
+    (unless (string-empty-p (string-trim input))
+      (let* ((dir (or (vc-git-root default-directory) default-directory))
+             (title (truncate-string-to-width
+                     (car (split-string (string-trim input) "\n")) 60 nil nil "…"))
+             (hc (or (executable-find "hc" (file-remote-p default-directory)) "hc"))
+             ;; A login+interactive shell gives pi the normal environment.  When pi
+             ;; exits the terminal stays and becomes that shell.
+             (args (list "run" "--bg" "--json" "--keep" "--no-parent"
+                         "--label" "acario.agent=pi"
+                         "--label" (concat "acario.title=" title)
+                         "--cwd" (file-local-name (expand-file-name dir))
+                         "--" "sh" "-c"
+                         "exec \"${SHELL:-/bin/zsh}\" -lic 'pi \"$@\"; hc label \"$HC_TERMINAL_ID\" acario.agent=ended >/dev/null 2>&1; exec \"${SHELL:-/bin/zsh}\" -li' pi \"$@\""
+                         "sh" input))
+             (errfile (make-temp-file "pi-bg-err")))
+        (unwind-protect
+            (with-temp-buffer
+              (let ((default-directory dir))
+                (if (zerop (apply #'process-file hc nil (list t errfile) nil args))
+                    (message "Pi started (%s): attach with `hc'"
+                             (or (ignore-errors
+                                   (alist-get 'address
+                                              (json-parse-string
+                                               (buffer-string) :object-type 'alist)))
+                                 "?"))
+                  (user-error "hc run failed: %s"
+                              (string-trim
+                               (with-temp-buffer
+                                 (insert-file-contents errfile)
+                                 (buffer-string)))))))
+          (delete-file errfile))))))
+
+;;;###autoload
 (defun +java/copy-java-class-path ()
   "Copy the fully qualified Java class name to clipboard."
   (interactive)
