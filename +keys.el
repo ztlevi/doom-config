@@ -228,8 +228,8 @@
        :desc "Copy project path" "y" #'+my/yank-project-path
        "t" #'consult-todo-project
        :desc "Switch projects" "p" (λ! (update-projectile-known-projects) (projectile-switch-project))
-       :desc "Start Pi bg session" "c" #'+ai/start-pi-bg-session
-       :desc "Start Claude bg session" "C" #'+ai/start-claude-bg-session
+       :desc "Start Pi bg session" "C" #'+ai/start-pi-bg-session
+       :desc "Start Claude bg session" "c" #'+ai/start-claude-bg-session
        "*" (+my/prefix-M-x "projectile-")
        :desc "Update projectile list" "u" #'update-projectile-known-projects)
       (:prefix "e"                      ;error
